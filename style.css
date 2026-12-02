@@ -30,10 +30,16 @@ body {
    VOCATYPE INLINE TYPING STYLES
    ========================================================================= */
 
+.lyric-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
 .lyric-char {
   display: inline-block;
   position: relative;
-  transition: color 0.12s ease, transform 0.12s ease;
+  font-weight: 800;
+  transition: color 0.12s ease;
   white-space: pre;
 }
 
@@ -47,8 +53,6 @@ body {
 
 .lyric-char.active {
   color: #fbbf24;
-  font-weight: 800;
-  transform: translateY(-1px);
 }
 
 .lyric-char.active::after {
