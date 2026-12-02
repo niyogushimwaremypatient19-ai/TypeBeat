@@ -129,6 +129,8 @@ const state = {
   charIndex: 0, // for VocaType inline typing
   dictationWordIndex: 0, // for Dictation mode
   dictationWordsTyped: [], // typed words array
+  keepPunctuation: true,  // false = punctuation and symbols are not typed
+  keepCapitals: true,     // false = type everything in lowercase
   isPausedForInput: false,
   pausedByMistake: false, // true only when a typing error paused the video
   smartPauseEnabled: true,
@@ -425,6 +427,54 @@ function onLineCompleted() {
    VOCATYPE INLINE TYPING ENGINE
    ========================================================================= */
 
+// The text the player actually types, after the punctuation and capitals settings.
+function typedText(line) {
+  if (!line) return '';
+  const original = String(line.sentence || '');
+  let text = original;
+  if (!state.keepPunctuation) {
+    text = text.replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+  }
+  if (!state.keepCapitals) text = text.toLowerCase();
+  // A line made only of symbols would otherwise become empty and get stuck.
+  return text || original;
+}
+
+function updateToggleButtons() {
+  const punct = document.getElementById('btnTogglePunct');
+  const caps = document.getElementById('btnToggleCaps');
+  if (punct) {
+    punct.classList.toggle('on', state.keepPunctuation);
+    punct.setAttribute('aria-pressed', String(state.keepPunctuation));
+    punct.title = state.keepPunctuation ? 'Punctuation on: click to skip it' : 'Punctuation off: click to type it';
+  }
+  if (caps) {
+    caps.classList.toggle('on', state.keepCapitals);
+    caps.setAttribute('aria-pressed', String(state.keepCapitals));
+    caps.title = state.keepCapitals ? 'Capitals on: click to type all lowercase' : 'Capitals off: click to type capitals';
+  }
+}
+
+// Restart the current line so the new setting applies right away.
+function restartCurrentLine() {
+  state.charIndex = 0;
+  state.dictationWordIndex = 0;
+  state.dictationWordsTyped = [];
+  renderLineUI();
+}
+
+function toggleKeepPunctuation() {
+  state.keepPunctuation = !state.keepPunctuation;
+  updateToggleButtons();
+  restartCurrentLine();
+}
+
+function toggleKeepCapitals() {
+  state.keepCapitals = !state.keepCapitals;
+  updateToggleButtons();
+  restartCurrentLine();
+}
+
 function renderVocaTypeUI() {
   const line = getCurrentLine();
   if (!line) return;
@@ -434,7 +484,7 @@ function renderVocaTypeUI() {
 
   // Group letters into word blocks so a word never splits across two lines,
   // and wrap only at the spaces between words. The whole sentence stays on screen.
-  const sentence = line.sentence;
+  const sentence = typedText(line);
   let wordEl = null;
   for (let i = 0; i < sentence.length; i++) {
     const char = sentence[i];
@@ -478,7 +528,7 @@ function renderVocaTypeUI() {
 function handleVocaTypeKey(key) {
   const line = getCurrentLine();
   if (!line) return;
-  const sentence = line.sentence;
+  const sentence = typedText(line);
   if (state.charIndex >= sentence.length) return;
 
   state.totalKeystrokes++;
@@ -554,7 +604,7 @@ function renderDictationUI() {
   const container = document.getElementById('dictationSlotsContainer');
   container.innerHTML = '';
 
-  const words = line.sentence.split(/\s+/);
+  const words = typedText(line).split(/\s+/);
   
   words.forEach((word, wIdx) => {
     // Strip trailing punctuation for comparison
@@ -588,7 +638,7 @@ function renderDictationUI() {
 function handleDictationKey(key) {
   const line = getCurrentLine();
   if (!line) return;
-  const words = line.sentence.split(/\s+/);
+  const words = typedText(line).split(/\s+/);
   if (state.dictationWordIndex >= words.length) return;
 
   const currentTyped = state.dictationWordsTyped[state.dictationWordIndex] || '';
@@ -644,7 +694,7 @@ function handleDictationBackspace() {
 function checkDictationLineSuccess() {
   const line = getCurrentLine();
   if (!line) return;
-  const words = line.sentence.split(/\s+/);
+  const words = typedText(line).split(/\s+/);
 
   let allCorrect = true;
   words.forEach((w, idx) => {
@@ -668,7 +718,7 @@ function checkDictationLineSuccess() {
 function giveDictationHint() {
   const line = getCurrentLine();
   if (!line) return;
-  const words = line.sentence.split(/\s+/);
+  const words = typedText(line).split(/\s+/);
   const targetWord = words[state.dictationWordIndex]?.replace(/[.,/#!$%^&*;:{}=\-_`~()?"']/g, '');
   if (!targetWord) return;
 
@@ -683,7 +733,7 @@ function giveDictationHint() {
 function revealDictationAnswer() {
   const line = getCurrentLine();
   if (!line) return;
-  const words = line.sentence.split(/\s+/);
+  const words = typedText(line).split(/\s+/);
   words.forEach((w, i) => {
     state.dictationWordsTyped[i] = w.replace(/[.,/#!$%^&*;:{}=\-_`~()?"']/g, '');
   });
