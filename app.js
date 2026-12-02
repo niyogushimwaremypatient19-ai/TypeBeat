@@ -251,9 +251,57 @@ function togglePlayPause() {
    LEVEL & LINE MANAGEMENT
    ========================================================================= */
 
+/* PERIOD-SPLIT START */
+// Splits every lyric line into one line per sentence, so the video pauses at each period.
+// Each piece gets a start/pause time shared out across the original line by character length.
+function splitLinesAtPeriods(lines) {
+  const out = [];
+  for (const line of lines || []) {
+    const text = String(line.sentence || '').trim();
+    // Break after a period only when a space follows, so numbers like 3.5 stay whole.
+    const parts = text.split(/(?<=\.)\s+(?=\S)/).map(p => p.trim()).filter(Boolean);
+    if (parts.length <= 1) {
+      out.push(line);
+      continue;
+    }
+    const start = Number(line.start) || 0;
+    const end = Number(line.pause) || start;
+    const total = parts.reduce((sum, p) => sum + p.length, 0) || 1;
+    let cursor = start;
+    parts.forEach((part, i) => {
+      const pieceEnd = i === parts.length - 1 ? end : cursor + (end - start) * (part.length / total);
+      out.push(makeSentenceLine(part, cursor, pieceEnd));
+      cursor = pieceEnd;
+    });
+  }
+  return out;
+}
+
+function makeSentenceLine(sentence, start, pause) {
+  const words = sentence.split(/\s+/);
+  const clean = w => w.replace(/[^\p{L}\p{N}']/gu, '');
+  let idx = words.findIndex(w => clean(w).length > 3);
+  if (idx < 0) idx = words.reduce((best, w, i) => (clean(w).length > clean(words[best]).length ? i : best), 0);
+  return {
+    start,
+    pause,
+    sentence,
+    target: clean(words[idx]),
+    before: words.slice(0, idx).join(' '),
+    after: words.slice(idx + 1).join(' '),
+    translation: ''
+  };
+}
+/* PERIOD-SPLIT END */
+
 function getCurrentLevel() {
   const track = TRACKS[state.currentTrackKey];
-  return track ? track.levels[state.currentLevelIndex] : null;
+  const lvl = track ? track.levels[state.currentLevelIndex] : null;
+  if (lvl && !lvl._periodSplit && lvl.lines) {
+    lvl.lines = splitLinesAtPeriods(lvl.lines);
+    lvl._periodSplit = true;
+  }
+  return lvl;
 }
 
 function getCurrentLine() {
