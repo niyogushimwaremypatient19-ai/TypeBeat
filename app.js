@@ -432,7 +432,10 @@ function renderVocaTypeUI() {
   const container = document.getElementById('vocatypeSentenceContainer');
   container.innerHTML = '';
 
+  // Group letters into word blocks so a word never splits across two lines,
+  // and wrap only at the spaces between words. The whole sentence stays on screen.
   const sentence = line.sentence;
+  let wordEl = null;
   for (let i = 0; i < sentence.length; i++) {
     const char = sentence[i];
     const span = document.createElement('span');
@@ -450,7 +453,18 @@ function renderVocaTypeUI() {
       cls += 'pending';
     }
     span.className = cls;
-    container.appendChild(span);
+
+    if (char === ' ') {
+      container.appendChild(span);
+      wordEl = null;
+    } else {
+      if (!wordEl) {
+        wordEl = document.createElement('span');
+        wordEl.className = 'lyric-word';
+        container.appendChild(wordEl);
+      }
+      wordEl.appendChild(span);
+    }
   }
 
   // Render Secondary Translation Subtitle
