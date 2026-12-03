@@ -215,6 +215,16 @@
               </button>
             </div>
 
+            <!-- Punctuation & capitals toggles -->
+            <div class="flex items-center gap-1.5">
+              <button id="btnTogglePunct" onclick="toggleKeepPunctuation()" aria-label="Punctuation" aria-pressed="true" title="Punctuation on: click to skip it" class="toggle-chip on">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1zM15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg>
+              </button>
+              <button id="btnToggleCaps" onclick="toggleKeepCapitals()" aria-label="Capitalization" aria-pressed="true" title="Capitals on: click to type all lowercase" class="toggle-chip on">
+                <span class="text-sm font-black leading-none">Aa</span>
+              </button>
+            </div>
+
             <!-- Translation & Pronounce -->
             <div class="flex items-center gap-1.5">
               <button onclick="toggleTranslation()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 font-semibold transition" title="Toggle translation subtitle">
