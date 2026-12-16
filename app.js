@@ -181,6 +181,18 @@ function onYouTubeIframeAPIReady() {
           });
         }
       },
+      onError: (event) => {
+        // 101 and 150: the owner does not allow this video on other sites. 100: removed or private. 2: bad ID.
+        const reasons = {
+          2: 'This video link is not valid.',
+          5: 'This video cannot be played in this browser.',
+          100: 'This video was removed or is private.',
+          101: 'The owner does not allow this video to be played outside YouTube. Try another upload of the song (for example a lyric video).',
+          150: 'The owner does not allow this video to be played outside YouTube. Try another upload of the song (for example a lyric video).'
+        };
+        showPausePill(true, reasons[event.data] || 'This video could not be loaded.');
+        console.warn('YouTube player error', event.data);
+      },
       onStateChange: (event) => {
         if (event.data === YT.PlayerState.PLAYING) {
           startTimeTracker();
@@ -196,6 +208,8 @@ function onYouTubeIframeAPIReady() {
 
 function startTimeTracker() {
   stopTimeTracker();
+  // Give YouTube a moment to show the picture and report the right time after a load, seek or resume.
+  state.playStartedAt = performance.now();
   state.timeTracker = setInterval(checkPlaybackSync, SYNC_POLL_MS);
 }
 
@@ -209,6 +223,8 @@ function stopTimeTracker() {
 const SYNC_POLL_MS = 50;          // how often the player position is checked
 const SYNC_LEAD_SECONDS = 0.2;    // pause this early, to cover YouTube's reporting delay
 const SYNC_TOLERANCE_SECONDS = 1; // how far the video may move from the line on screen before we follow it
+const SYNC_SETTLE_MS = 900;       // after playback starts, wait this long before pausing or following the video
+const MIN_LINE_SECONDS = 1.5;     // every line plays at least this long, even when captions are very close together
 
 // Where a line's speech should stop. When another line follows, stop just before it starts,
 // so the video never runs into the next line while the one on screen is still being typed.
@@ -218,7 +234,7 @@ function effectivePause(lvl, idx) {
   const next = lvl.lines[idx + 1];
   const start = Number(line.start) || 0;
   if (next && Number(next.start) > start) {
-    return Math.max(start + 0.5, Math.min(Number(next.start) - 0.15, start + 15));
+    return Math.max(start + MIN_LINE_SECONDS, Math.min(Number(next.start) - 0.15, start + 15));
   }
   return Number(line.pause) || start;
 }
@@ -248,6 +264,10 @@ function checkPlaybackSync() {
   const lvl = getCurrentLevel();
   const currentLine = getCurrentLine();
   if (!lvl || !currentLine) return;
+
+  // Right after a load or seek, YouTube can still report the old time and has not drawn a frame yet.
+  // Pausing or jumping lines then leaves a black video box, so wait until playback has settled.
+  if (performance.now() - (state.playStartedAt || 0) < SYNC_SETTLE_MS) return;
 
   const curTime = state.player.getCurrentTime();
   const idx = state.currentLineIndex;
