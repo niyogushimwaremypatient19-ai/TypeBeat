@@ -153,6 +153,7 @@ const state = {
    ========================================================================= */
 
 function onYouTubeIframeAPIReady() {
+  if (state.player) return; // already started
   state.player = new YT.Player('ytPlayerContainer', {
     height: '100%',
     width: '100%',
@@ -2060,6 +2061,8 @@ window.addEventListener('keydown', handleAcademyKey);
    ========================================================================= */
 
 window.addEventListener('DOMContentLoaded', () => {
+  // Safety net: if YouTube finished loading before this file, it could not start the player. Start it now.
+  if (!state.player && window.YT && typeof window.YT.Player === 'function') onYouTubeIframeAPIReady();
   applyDeletedTracksFilter();
   restoreCustomVideoCues();
   renderLevelCards();
