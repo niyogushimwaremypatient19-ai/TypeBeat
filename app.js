@@ -380,20 +380,28 @@ function startLevel(levelIndex, trackKey = null) {
   const lvl = getCurrentLevel();
   if (!lvl) return;
 
+  // Show the video frame only for levels that have a video. A lyrics-only level used to hide it for good.
+  const videoFrame = document.getElementById('ytPlayerContainer')?.parentElement;
+  if (videoFrame) videoFrame.style.display = lvl.videoId ? '' : 'none';
+
   // Update UI Labels
   document.getElementById('gameLevelTitle').textContent = lvl.title;
   document.getElementById('gameArtistLabel').textContent = lvl.artist || lvl.sub;
   showScreen('gameScreen');
 
-  // Load video at first line start
+  // Load video at first line start. Lyrics-only levels stop any earlier video instead.
   if (state.isPlayerReady && state.player) {
-    const firstLine = lvl.lines[0];
-    const startTime = firstLine ? Math.max(0, firstLine.start + state.syncOffset) : 0;
-    state.player.loadVideoById({
-      videoId: lvl.videoId,
-      startSeconds: startTime,
-      suggestedQuality: 'hd720'
-    });
+    if (lvl.videoId) {
+      const firstLine = lvl.lines[0];
+      const startTime = firstLine ? Math.max(0, firstLine.start + state.syncOffset) : 0;
+      state.player.loadVideoById({
+        videoId: lvl.videoId,
+        startSeconds: startTime,
+        suggestedQuality: 'hd720'
+      });
+    } else if (state.player.pauseVideo) {
+      state.player.pauseVideo();
+    }
   }
 
   renderLineUI();
