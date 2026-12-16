@@ -211,6 +211,7 @@ function startTimeTracker() {
   stopTimeTracker();
   // Give YouTube a moment to show the picture and report the right time after a load, seek or resume.
   state.playStartedAt = performance.now();
+  state.lastSyncTime = null;
   state.timeTracker = setInterval(checkPlaybackSync, SYNC_POLL_MS);
 }
 
@@ -260,24 +261,37 @@ function jumpToLine(index) {
   renderLineUI();
 }
 
+// The time where the video should stop for the line on screen.
+function currentPauseTarget() {
+  const lvl = getCurrentLevel();
+  if (!lvl || !getCurrentLine()) return Infinity;
+  return effectivePause(lvl, state.currentLineIndex) + state.syncOffset - SYNC_LEAD_SECONDS;
+}
+
 function checkPlaybackSync() {
   if (!state.isPlayerReady || !state.player || !state.player.getCurrentTime) return;
   const lvl = getCurrentLevel();
   const currentLine = getCurrentLine();
   if (!lvl || !currentLine) return;
 
-  // Right after a load or seek, YouTube can still report the old time and has not drawn a frame yet.
-  // Pausing or jumping lines then leaves a black video box, so wait until playback has settled.
-  if (performance.now() - (state.playStartedAt || 0) < SYNC_SETTLE_MS) return;
-
+  const now = performance.now();
   const curTime = state.player.getCurrentTime();
   const idx = state.currentLineIndex;
   const windowStart = (Number(currentLine.start) || 0) + state.syncOffset;
-  const windowEnd = effectivePause(lvl, idx) + state.syncOffset;
+  const pauseTarget = currentPauseTarget();
+  const settling = now - (state.playStartedAt || 0) < SYNC_SETTLE_MS;
 
-  // The video has moved away from the line on screen (for example, the YouTube timeline was used).
-  // Follow the video so the words shown match the words spoken.
-  if (curTime > windowEnd + SYNC_TOLERANCE_SECONDS || curTime < windowStart - SYNC_TOLERANCE_SECONDS) {
+  // Did the video jump on its own, rather than play normally? That only happens when
+  // the YouTube timeline was dragged or clicked. Normal playback never moves the text forward.
+  const expected = state.lastSyncTime == null ? curTime : state.lastSyncTime + (now - state.lastSyncAt) / 1000;
+  const userSeeked = !settling && state.lastSyncTime != null && Math.abs(curTime - expected) > 2;
+  state.lastSyncTime = curTime;
+  state.lastSyncAt = now;
+
+  // Right after a load or seek YouTube can still report an old time. Ignore those readings.
+  if (settling && (curTime < windowStart - 2 || curTime > pauseTarget + 2)) return;
+
+  if (userSeeked && (curTime > pauseTarget + SYNC_TOLERANCE_SECONDS || curTime < windowStart - SYNC_TOLERANCE_SECONDS)) {
     const found = findLineAt(lvl, curTime);
     if (found >= 0 && found !== idx) {
       jumpToLine(found);
@@ -285,8 +299,7 @@ function checkPlaybackSync() {
     }
   }
 
-  // Pause just before the end of the line, so late reports from the player do not run into the next line.
-  const pauseTarget = windowEnd - SYNC_LEAD_SECONDS;
+  // Stop at the end of the line and wait. The text never moves on until the line is typed.
   if (state.smartPauseEnabled && !state.isPausedForInput && curTime >= pauseTarget) {
     state.isPausedForInput = true;
     state.player.pauseVideo();
@@ -625,9 +638,17 @@ function handleVocaTypeKey(key) {
     state.charIndex++;
     if (state.pausedByMistake) {
       state.pausedByMistake = false;
-      state.isPausedForInput = false;
-      showPausePill(false);
-      if (state.isPlayerReady && state.player) state.player.playVideo();
+      // Only carry on playing if the video has not reached the end of this line yet.
+      // Otherwise it would run into the next line while this one is still being typed.
+      const atLineEnd = state.isPlayerReady && state.player && state.player.getCurrentTime
+        && state.player.getCurrentTime() >= currentPauseTarget();
+      if (atLineEnd) {
+        showPausePill(true, 'Good, keep typing to continue');
+      } else {
+        state.isPausedForInput = false;
+        showPausePill(false);
+        if (state.isPlayerReady && state.player) state.player.playVideo();
+      }
     } else if (state.isPausedForInput) {
       showPausePill(true, 'Good, keep typing to continue');
     }
