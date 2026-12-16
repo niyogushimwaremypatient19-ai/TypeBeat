@@ -196,7 +196,7 @@ function onYouTubeIframeAPIReady() {
 
 function startTimeTracker() {
   stopTimeTracker();
-  state.timeTracker = setInterval(checkPlaybackSync, 80);
+  state.timeTracker = setInterval(checkPlaybackSync, SYNC_POLL_MS);
 }
 
 function stopTimeTracker() {
@@ -206,15 +206,66 @@ function stopTimeTracker() {
   }
 }
 
+const SYNC_POLL_MS = 50;          // how often the player position is checked
+const SYNC_LEAD_SECONDS = 0.2;    // pause this early, to cover YouTube's reporting delay
+const SYNC_TOLERANCE_SECONDS = 1; // how far the video may move from the line on screen before we follow it
+
+// Where a line's speech should stop. When another line follows, stop just before it starts,
+// so the video never runs into the next line while the one on screen is still being typed.
+// Without a following line, use the line's own pause time.
+function effectivePause(lvl, idx) {
+  const line = lvl.lines[idx];
+  const next = lvl.lines[idx + 1];
+  const start = Number(line.start) || 0;
+  if (next && Number(next.start) > start) {
+    return Math.max(start + 0.5, Math.min(Number(next.start) - 0.15, start + 15));
+  }
+  return Number(line.pause) || start;
+}
+
+// The last line whose start time has been reached, or -1 if none has.
+function findLineAt(lvl, time) {
+  let found = -1;
+  (lvl.lines || []).forEach((l, i) => {
+    if ((Number(l.start) || 0) + state.syncOffset <= time + 0.5) found = i;
+  });
+  return found;
+}
+
+function jumpToLine(index) {
+  state.currentLineIndex = index;
+  state.charIndex = 0;
+  state.dictationWordIndex = 0;
+  state.dictationWordsTyped = [];
+  state.isPausedForInput = false;
+  state.pausedByMistake = false;
+  showPausePill(false);
+  renderLineUI();
+}
+
 function checkPlaybackSync() {
   if (!state.isPlayerReady || !state.player || !state.player.getCurrentTime) return;
-  const curTime = state.player.getCurrentTime();
+  const lvl = getCurrentLevel();
   const currentLine = getCurrentLine();
-  if (!currentLine) return;
+  if (!lvl || !currentLine) return;
 
-  const pauseTarget = Math.max(0, currentLine.pause + state.syncOffset);
+  const curTime = state.player.getCurrentTime();
+  const idx = state.currentLineIndex;
+  const windowStart = (Number(currentLine.start) || 0) + state.syncOffset;
+  const windowEnd = effectivePause(lvl, idx) + state.syncOffset;
 
-  // If video reached pause boundary and we haven't paused yet:
+  // The video has moved away from the line on screen (for example, the YouTube timeline was used).
+  // Follow the video so the words shown match the words spoken.
+  if (curTime > windowEnd + SYNC_TOLERANCE_SECONDS || curTime < windowStart - SYNC_TOLERANCE_SECONDS) {
+    const found = findLineAt(lvl, curTime);
+    if (found >= 0 && found !== idx) {
+      jumpToLine(found);
+      return;
+    }
+  }
+
+  // Pause just before the end of the line, so late reports from the player do not run into the next line.
+  const pauseTarget = windowEnd - SYNC_LEAD_SECONDS;
   if (state.smartPauseEnabled && !state.isPausedForInput && curTime >= pauseTarget) {
     state.isPausedForInput = true;
     state.player.pauseVideo();
@@ -360,7 +411,7 @@ function replayCurrentLine() {
   state.pausedByMistake = false;
   showPausePill(false);
 
-  const seekTime = Math.max(0, line.start + state.syncOffset);
+  const seekTime = Math.max(0, line.start + state.syncOffset - SYNC_LEAD_SECONDS);
   state.player.seekTo(seekTime, true);
   state.player.playVideo();
   renderLineUI();
@@ -417,7 +468,7 @@ function onLineCompleted() {
   // Always seek video precisely to the start of the next line so audio matches displayed text
   const nextLine = getCurrentLevel()?.lines[state.currentLineIndex];
   if (nextLine && state.isPlayerReady && state.player) {
-    const nextStart = Math.max(0, nextLine.start + state.syncOffset);
+    const nextStart = Math.max(0, nextLine.start + state.syncOffset - SYNC_LEAD_SECONDS);
     state.player.seekTo(nextStart, true);
     state.player.playVideo();
   }
